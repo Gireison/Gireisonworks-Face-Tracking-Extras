@@ -1,0 +1,282 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &3885128101888790799
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 9223108447414867660}
+  - component: {fileID: 3305802508335815943}
+  m_Layer: 0
+  m_Name: Gireisonworks - Face Tracking Extra
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &9223108447414867660
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3885128101888790799}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &3305802508335815943
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3885128101888790799}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d9e94e501a2d4c95bff3d5601013d923, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  version: 3
+  unityVersion: 2022.3.22f1
+  vrcfuryVersion: 1.1526.0
+  somethingIsBroken: 0
+  config:
+    features: []
+  content:
+    rid: 2535951672913166376
+  references:
+    version: 2
+    RefIds:
+    - rid: 2535951672913166376
+      type: {class: FullController, ns: VF.Model.Feature, asm: VRCFury}
+      data:
+        version: 4
+        controllers:
+        - controller:
+            version: 1
+            fileID: 0
+            guid: 
+            id: 306991dbbb919e14aa23d5412e7b9cfb|Assets/Gireisonworks/Face Tracking
+              Extra/Gireisonworks - Face Trackign Extra.controller
+            objRef: {fileID: 9100000, guid: 306991dbbb919e14aa23d5412e7b9cfb, type: 2}
+          type: 5
+        menus:
+        - menu:
+            version: 1
+            fileID: 0
+            guid: 
+            id: 9d003d87653451d05b98c57e9dc2e3d8|Assets/Gireisonworks/Face Tracking
+              Extra/GWFTE - Menu.asset
+            objRef: {fileID: 11400000, guid: 9d003d87653451d05b98c57e9dc2e3d8, type: 2}
+          prefix: GWTFE
+        prms:
+        - parameters:
+            version: 1
+            fileID: 0
+            guid: 
+            id: f3f678a0ed45b6a71b1b50f74faa5507|Assets/Gireisonworks/Face Tracking
+              Extra/GWFTE - Parameters.asset
+            objRef: {fileID: 11400000, guid: f3f678a0ed45b6a71b1b50f74faa5507, type: 2}
+        smoothedPrms: []
+        globalParams:
+        - '*'
+        ignoreSaved: 0
+        toggleParam: 
+        rootObjOverride: {fileID: 0}
+        rootBindingsApplyToAvatar: 0
+        overwriteLocomotion: 1
+        rewriteBindings: []
+        allowMissingAssets: 0
+        injectParams: []
+        faceTrackingMeshes: []
+        faceTrackingBlendshapeSets: []
+        faceTrackingParameterBehaviors:
+        - targetMode: 0
+          outputParameterName: EyeLookOutRight
+          targetBlendSetName: 
+          targetBlendshapeName: 
+          weightBlendSetName: 
+          inputTrackingKeys: 00000000
+          inputTrackingKeyNames:
+          - EyeLookOutRight
+          inputInverted: 00
+          combineMode: 0
+          customExpression: 
+        - targetMode: 0
+          outputParameterName: EyeLookInRight
+          targetBlendSetName: 
+          targetBlendshapeName: 
+          weightBlendSetName: 
+          inputTrackingKeys: 01000000
+          inputTrackingKeyNames:
+          - EyeLookInRight
+          inputInverted: 00
+          combineMode: 0
+          customExpression: 
+        - targetMode: 0
+          outputParameterName: EyeLookUpRight
+          targetBlendSetName: 
+          targetBlendshapeName: 
+          weightBlendSetName: 
+          inputTrackingKeys: 02000000
+          inputTrackingKeyNames:
+          - EyeLookUpRight
+          inputInverted: 00
+          combineMode: 0
+          customExpression: 
+        - targetMode: 0
+          outputParameterName: EyeLookDownRight
+          targetBlendSetName: 
+          targetBlendshapeName: 
+          weightBlendSetName: 
+          inputTrackingKeys: 03000000
+          inputTrackingKeyNames:
+          - EyeLookDownRight
+          inputInverted: 00
+          combineMode: 0
+          customExpression: 
+        - targetMode: 0
+          outputParameterName: EyeLookOutLeft
+          targetBlendSetName: 
+          targetBlendshapeName: 
+          weightBlendSetName: 
+          inputTrackingKeys: 04000000
+          inputTrackingKeyNames:
+          - EyeLookOutLeft
+          inputInverted: 00
+          combineMode: 0
+          customExpression: 
+        - targetMode: 0
+          outputParameterName: EyeLookInLeft
+          targetBlendSetName: 
+          targetBlendshapeName: 
+          weightBlendSetName: 
+          inputTrackingKeys: 05000000
+          inputTrackingKeyNames:
+          - EyeLookInLeft
+          inputInverted: 00
+          combineMode: 0
+          customExpression: 
+        - targetMode: 0
+          outputParameterName: EyeLookUpLeft
+          targetBlendSetName: 
+          targetBlendshapeName: 
+          weightBlendSetName: 
+          inputTrackingKeys: 06000000
+          inputTrackingKeyNames:
+          - EyeLookUpLeft
+          inputInverted: 00
+          combineMode: 0
+          customExpression: 
+        - targetMode: 0
+          outputParameterName: EyeLookDownLeft
+          targetBlendSetName: 
+          targetBlendshapeName: 
+          weightBlendSetName: 
+          inputTrackingKeys: 07000000
+          inputTrackingKeyNames:
+          - EyeLookDownLeft
+          inputInverted: 00
+          combineMode: 0
+          customExpression: 
+        - targetMode: 0
+          outputParameterName: EyeClosedRight
+          targetBlendSetName: 
+          targetBlendshapeName: 
+          weightBlendSetName: 
+          inputTrackingKeys: 08000000
+          inputTrackingKeyNames:
+          - EyeClosedRight
+          inputInverted: 00
+          combineMode: 0
+          customExpression: 
+        - targetMode: 0
+          outputParameterName: EyeClosedLeft
+          targetBlendSetName: 
+          targetBlendshapeName: 
+          weightBlendSetName: 
+          inputTrackingKeys: 09000000
+          inputTrackingKeyNames:
+          - EyeClosedLeft
+          inputInverted: 00
+          combineMode: 0
+          customExpression: 
+        - targetMode: 0
+          outputParameterName: MouthCornerPullRight
+          targetBlendSetName: 
+          targetBlendshapeName: 
+          weightBlendSetName: 
+          inputTrackingKeys: 46000000
+          inputTrackingKeyNames:
+          - MouthCornerPullRight
+          inputInverted: 00
+          combineMode: 0
+          customExpression: 
+        - targetMode: 0
+          outputParameterName: MouthCornerPullLeft
+          targetBlendSetName: 
+          targetBlendshapeName: 
+          weightBlendSetName: 
+          inputTrackingKeys: 47000000
+          inputTrackingKeyNames:
+          - MouthCornerPullLeft
+          inputInverted: 00
+          combineMode: 0
+          customExpression: 
+        - targetMode: 0
+          outputParameterName: EyeWideLeft
+          targetBlendSetName: 
+          targetBlendshapeName: 
+          weightBlendSetName: 
+          inputTrackingKeys: 11000000
+          inputTrackingKeyNames:
+          - EyeWideLeft
+          inputInverted: 00
+          combineMode: 0
+          customExpression: 
+        - targetMode: 0
+          outputParameterName: EyeWideRight
+          targetBlendSetName: 
+          targetBlendshapeName: 
+          weightBlendSetName: 
+          inputTrackingKeys: 10000000
+          inputTrackingKeyNames:
+          - EyeWideRight
+          inputInverted: 00
+          combineMode: 0
+          customExpression: 
+        visemeDampenMode: 0
+        visemeDampenAmount: 1
+        injectSpsDepthParam: 
+        injectSpsVelocityParam: 
+        allNonsyncedAreGlobal: 0
+        controller:
+          version: 1
+          fileID: 0
+          guid: 
+          id: 
+          objRef: {fileID: 0}
+        menu:
+          version: 1
+          fileID: 0
+          guid: 
+          id: 
+          objRef: {fileID: 0}
+        parameters:
+          version: 1
+          fileID: 0
+          guid: 
+          id: 
+          objRef: {fileID: 0}
+        submenu: 
+        removePrefixes: []
+        addPrefix: 
+        useSecurityForToggle: 0

@@ -1,0 +1,6 @@
+# Release downloads are attached to GitHub releases, not committed
+*.unitypackage
+
+# Local clip backups created by the position cleanup
+Face Tracking Extra/GWFTE Backups/
+Face Tracking Extra/GWFTE Backups.meta

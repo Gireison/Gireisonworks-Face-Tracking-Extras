@@ -1,0 +1,132 @@
+<p align="center">
+  <img src="gireisonworks-logo-3-wordmark.svg" width="480" alt="Gireisonworks">
+</p>
+
+<h1 align="center">Face Tracking Extras</h1>
+
+<p align="center"><b>Version 1.0</b> · <a href="CHANGELOG.md">Changelog</a></p>
+
+<p align="center">
+  Ears and tail that react to your face tracking in VRChat.<br>
+  A Unity editor tool that builds the animator for you, with smoothing, an on/off toggle and auto-detected clips.
+</p>
+
+---
+
+## What it does
+
+Face Tracking Extras uses the eye and face tracking parameters of the new VRChat face tracking standard to move **ears** and, optionally, a **tail**:
+
+| Expression | Face tracking input | Ears | Tail (optional) |
+|---|---|---|---|
+| Looking around | `EyeLookUp/Down/In/Out` (Left/Right) | Tilt up/down, rotate in/out | Swings left/right and up/down |
+| Eyes closed | `EyeClosedLeft/Right` | Ears go down | Optionally lowers the tail |
+| Smiling | `MouthCornerPullLeft/Right` | Ears rotate outward | – |
+| Surprised | `EyeWideLeft/Right` | Ears go up | Optionally raises the tail |
+
+All inputs are floats from 0 to 1. The ears do **not** copy your eyes 1:1. An adjustable inertia smooths every movement so it looks natural.
+
+## Features
+
+- **One-click controller build:** fills the included animator controller with a Direct BlendTree setup. The controller asset (and its GUID) stays the same, so the prefab keeps its reference.
+- **Auto-detection of clips:** finds matching `.anim` files by name (e.g. `Ear_Up_Left`, `Ear_Rot_In_Right`, `Tail_Left`) and by the bone path. Every assignment can be overridden by hand.
+- **Smoothing / inertia:** global inertia per ear and tail, with optional per-entry overrides, strength, deadzone and response curve. The editor shows the resulting half-life.
+- **Proper blending of absolute poses:** the weights of all clips per ear/tail always add up to 1, so poses never stack up or drift away from the rest pose.
+- **Feature toggles:** Eye Look, Eyes Closed, Smile and Surprised can each be switched off. Disabled features are not built at all.
+- **Optional tail** with up to 5 clips: `Tail_Rest`, `Tail_Left`, `Tail_Right`, `Tail_Up`, `Tail_Down`.
+- **In-game on/off toggle:**
+  - The synced bool `GWFTE/EnableEarTracking` turns the ears on or off, and `GWFTE/EnableTailTracking` does the same for the tail.
+  - The layer only runs while VRChat reports active eye tracking (`UserEyeTracking`).
+  - The editor adds or removes the tail parameter and menu entry in `GWFTE - Parameters.asset` and `GWFTE - Menu.asset` automatically.
+  - The menu toggles come with white cat ear and cat tail icons. You can swap them in the editor.
+- **Truly passive when off:**
+  - When disabled, the layer plays an empty clip and lowers its own weight to 0 via *VRC Animator Layer Control*.
+  - Visemes and other animations that move the ears keep working, even when a build tool forces Write Defaults on.
+- **Position data cleanup:**
+  - Removes the `m_LocalPosition` curves from the assigned clips, keeping the rotations only.
+  - Backs up the clips to `GWFTE Backups/<timestamp>/` first. Restoring a backup keeps the original file and GUID.
+- **Multilingual editor:** English (default), Deutsch, Français, Español, Italiano.
+
+## Requirements
+
+- Unity 2022.3 (VRChat's current Unity version)
+- VRChat Avatars SDK 3
+- [VRCFury](https://vrcfury.com/) (the prefab uses a VRCFury Full Controller to merge the animator, menu and parameters into your avatar)
+- An avatar with ear (and optionally tail) bones, plus animation clips for each pose
+- Eye / face tracking hardware that sends the new VRChat face tracking parameters (e.g. through VRCFaceTracking)
+
+## Installation
+
+1. Download `GWFTE.v.1.0.unitypackage` from the [latest release](../../releases/latest) and import it into your Unity project (**Assets → Import Package → Custom Package**).
+   Alternatively, copy the folders `Editor`, `Face Tracking Extra` and `Icons` from this repository into your project's `Assets`.
+2. Drag `Face Tracking Extra/Gireisonworks - Face Tracking Extra.prefab` onto your avatar root.
+3. Open **Tools → Gireisonworks → Face Tracking Extras**.
+
+## Usage
+
+1. **Language:** pick your language at the top of the window (English is the default).
+2. **Clips:**
+   - Press **Auto-assign** to let the tool find your ear and tail clips.
+   - Check the result and change any clip by hand if needed.
+   - You need a rest pose for each ear (and for the tail, if used).
+3. **Features:** switch off what you don't want, e.g. *Surprised* or *Eyes Closed*.
+4. **Tuning:** adjust inertia, strength, deadzone and curve until the motion feels right.
+5. **Tail (optional):** enable the tail and assign its clips. The tool adds the tail parameter and menu toggle for you.
+6. **Menu icons (optional):** the cat ear and cat tail icons from `Icons/` are picked automatically. Assign your own textures in the editor if you prefer.
+7. **Position data (optional):**
+   - If your clips contain position curves and the ears jump slightly, use **Remove position data (with backup)**.
+   - A backup can be restored at any time from the same section.
+8. Press **Build** and upload your avatar.
+
+In-game, the expression menu contains **Enable Ear Tracking** and, if the tail is enabled, **Enable Tail Tracking**.
+
+## How it works (short version)
+
+For each channel (left ear, right ear, tail), the animator:
+
+1. **Collects the inputs:** reads the face tracking floats and applies deadzone, curve and strength to each.
+2. **Smooths them:** blends each value with its previous frame using the inertia factor, through Animated Animator Parameters.
+3. **Normalizes them:** scales the smoothed values so their sum never exceeds 1. The remainder goes to the rest pose.
+4. **Plays the poses:** a Direct BlendTree plays all pose clips with these weights.
+
+All helper parameters live under the `GWFTE/` prefix and are local only. Only the enable toggles are synced.
+
+> **Note:** Inertia is applied per frame, so the smoothing is slightly faster at higher frame rates.
+
+## Files
+
+```
+Gireisonworks Facetracking/
+├── Editor/                     Editor tool scripts (window, settings, translations)
+├── Face Tracking Extra/
+│   ├── Gireisonworks - Face Trackign Extra.controller   generated animator (keep its .meta!)
+│   ├── Gireisonworks - Face Tracking Extra.prefab       ready-to-use prefab for your avatar
+│   ├── GWFTE - Parameters.asset                         VRChat expression parameters
+│   ├── GWFTE - Menu.asset                               VRChat expression menu
+│   ├── GWFTE - Settings.asset                           saved editor settings and clip assignments
+│   └── GWFTE Backups/                                   clip backups from the position cleanup (not needed for upload)
+├── Icons/                      64×64 white menu icons (cat ears, cat tail)
+├── gireisonworks-logo-3-wordmark.svg   logo for this README
+├── README.md
+└── CHANGELOG.md
+```
+
+## Troubleshooting
+
+- **Ears don't move:**
+  - Check that eye tracking is active in VRChat (`UserEyeTracking` must be true).
+  - Check that the toggle in the menu is on.
+- **Ears stick out or drift at rest:**
+  - Rebuild the controller.
+  - If your clips contain position data, remove it with the built-in tool.
+- **Visemes no longer move the ears:** make sure *Layer weight control* is enabled, so the disabled layer gets a weight of 0.
+- **Menu is full:** a VRChat menu holds at most 8 entries. Move the toggles into a sub-menu if needed.
+
+## Credits
+
+- **Code:** the editor tool and animator generation were written by **Claude** (Anthropic's AI assistant, via Claude Code).
+- **Prefab, assets and setup:** created, configured and tested by **Gireison** (Gireisonworks).
+
+## License
+
+*Add your license here (e.g. MIT) before publishing.*
