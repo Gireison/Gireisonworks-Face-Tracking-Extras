@@ -103,7 +103,7 @@ Gireisonworks Facetracking/
 │   ├── Gireisonworks - Face Tracking Extra.prefab       ready-to-use prefab for your avatar
 │   ├── GWFTE - Parameters.asset                         VRChat expression parameters
 │   ├── GWFTE - Menu.asset                               VRChat expression menu
-│   ├── GWFTE - Settings.asset                           saved editor settings and clip assignments
+│   ├── GWFTE - Settings.asset                           your editor settings (created on first open, not in the repo)
 │   └── GWFTE Backups/                                   clip backups from the position cleanup (not needed for upload)
 ├── Icons/                      64×64 white menu icons (cat ears, cat tail)
 ├── gireisonworks-logo-3-wordmark.svg   logo for this README
