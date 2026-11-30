@@ -53,7 +53,12 @@ All inputs are floats from 0 to 1. The ears do **not** copy your eyes 1:1. An ad
 - VRChat Avatars SDK 3
 - [VRCFury](https://vrcfury.com/) (the prefab uses a VRCFury Full Controller to merge the animator, menu and parameters into your avatar)
 - An avatar with ear (and optionally tail) bones, plus animation clips for each pose
-- Eye / face tracking hardware that sends the new VRChat face tracking parameters (e.g. through VRCFaceTracking)
+- The avatar must use the **face tracking provided by the VRChat SDK** (the built-in eye and face tracking parameters such as `EyeLookUpLeft`, `EyeClosedLeft`, `EyeWideLeft`, `MouthCornerPullLeft`, and the built-in `UserEyeTracking`)
+- Eye / face tracking hardware that sends these parameters to VRChat
+
+> **Not compatible with [Adjerry91's VRCFaceTracking Templates](https://github.com/Adjerry91/VRCFaceTracking-Templates).**
+> Those templates use their own parameter set, which this tool does not read.
+> However, the ear and tail animations made for his extra ear and tail controllers can be reused here. Just assign them in the editor (auto-assign usually finds them by name).
 
 ## Installation
 
