@@ -129,4 +129,4 @@ Gireisonworks Facetracking/
 
 ## License
 
-*Add your license here (e.g. MIT) before publishing.*
+Released under the [MIT License](LICENSE): you may use, copy, modify and redistribute it, including commercially, as long as the copyright notice is kept.
