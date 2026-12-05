@@ -58,7 +58,7 @@ All inputs are floats from 0 to 1. The ears do **not** copy your eyes 1:1. An ad
 
 > **Not compatible with [Adjerry91's VRCFaceTracking Templates](https://github.com/Adjerry91/VRCFaceTracking-Templates).**
 > Those templates use their own parameter set, which this tool does not read.
-> However, the ear and tail animations made for his extra ear and tail controllers can be reused here. Just assign them in the editor (auto-assign usually finds them by name).
+> However, the ear and tail animations made for his extra ear and tail controllers can be reused here. Just assign them in the editor (**Auto-fill empty fields** usually finds them by name).
 
 ## Installation
 
@@ -69,9 +69,14 @@ All inputs are floats from 0 to 1. The ears do **not** copy your eyes 1:1. An ad
 
 ## Usage
 
+<p align="center">
+  <a href="Documentation~/editor-window.png"><img src="Documentation~/editor-window.png" width="720" alt="The Face Tracking Extras editor window with ears and tail set up"></a><br>
+  <sub>The editor window with ears, tail, menu icons and on/off settings set up. Click to enlarge.</sub>
+</p>
+
 1. **Language:** pick your language at the top of the window (English is the default).
 2. **Clips:**
-   - Press **Auto-assign** to let the tool find your ear and tail clips.
+   - Press **Auto-fill empty fields** to let the tool find your ear and tail clips, or **Search all again (overwrites)** to redo every assignment.
    - Check the result and change any clip by hand if needed.
    - You need a rest pose for each ear (and for the tail, if used).
 3. **Features:** switch off what you don't want, e.g. *Surprised* or *Eyes Closed*.
@@ -81,7 +86,7 @@ All inputs are floats from 0 to 1. The ears do **not** copy your eyes 1:1. An ad
 7. **Position data (optional):**
    - If your clips contain position curves and the ears jump slightly, use **Remove position data (with backup)**.
    - A backup can be restored at any time from the same section.
-8. Press **Build** and upload your avatar.
+8. Press **Build controller** and upload your avatar.
 
 In-game, the expression menu contains **Enable Ear Tracking** and, if the tail is enabled, **Enable Tail Tracking**.
 
@@ -111,6 +116,7 @@ Gireisonworks Facetracking/
 │   ├── GWFTE - Settings.asset                           your editor settings (created on first open, not in the repo)
 │   └── GWFTE Backups/                                   clip backups from the position cleanup (not needed for upload)
 ├── Icons/                      64×64 white menu icons (cat ears, cat tail)
+├── Documentation~/             screenshot for this README (ignored by Unity)
 ├── gireisonworks-logo-3-wordmark.svg   logo for this README
 ├── README.md
 └── CHANGELOG.md
