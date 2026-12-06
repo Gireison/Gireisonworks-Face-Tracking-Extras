@@ -38,8 +38,8 @@ namespace Gireisonworks.FaceTrackingExtras
         const string OneParam = Prefix + "One";
         const string DummyPath = "__GWFTE_Disabled_Dummy__";
         const string SettingsFileName = "GWFTE - Settings.asset";
+        const string VersionLabel = "v1.0.1";
         const float MaxStrength = 2f;
-        const float Range = 4f;          // value range covered by the Hold/Sum trees (≥ strength × Σ weights)
         const int MenuMaxControls = 8;   // VRChat limit per menu page
         static readonly string[] PlayableLayers = { "FX", "Gesture", "Action", "Additive" };
 
@@ -382,6 +382,7 @@ namespace Gireisonworks.FaceTrackingExtras
             using (new EditorGUILayout.HorizontalScope())
             {
                 EditorGUILayout.LabelField(T("title"), EditorStyles.boldLabel);
+                EditorGUILayout.LabelField(VersionLabel, EditorStyles.miniLabel, GUILayout.Width(50));
                 GUILayout.FlexibleSpace();
                 EditorGUI.BeginChangeCheck();
                 int lang = EditorGUILayout.Popup((int)Language, LanguageNames, GUILayout.Width(100));
@@ -976,6 +977,18 @@ namespace Gireisonworks.FaceTrackingExtras
 
             static KeyValuePair<float, Motion> Pt(float t, Motion m) => new KeyValuePair<float, Motion>(t, m);
 
+            /// One clip that writes 0 to all given parameters (at full weight it marks them as written every
+            /// frame without adding anything to the weighted contributions).
+            AnimationClip ZeroClip(string name, List<string> prms)
+            {
+                var c = new AnimationClip { name = name };
+                foreach (var p in prms.Distinct())
+                    AnimationUtility.SetEditorCurve(c, EditorCurveBinding.FloatCurve("", typeof(Animator), p),
+                        new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(1f / 60f, 0f)));
+                Persist(c);
+                return c;
+            }
+
             BlendTree Direct(string name, List<ChildMotion> children)
             {
                 var bt = new BlendTree { name = name, blendType = BlendTreeType.Direct };
@@ -1065,6 +1078,7 @@ namespace Gireisonworks.FaceTrackingExtras
             {
                 Param(enableParam, AnimatorControllerParameterType.Bool, 1f);
                 var root = new List<ChildMotion>();
+                var zeroed = new List<string>(); // parameters only written by weighted "leaf" clips (see Zero clip below)
 
                 foreach (var ch in channels)
                 {
@@ -1074,53 +1088,82 @@ namespace Gireisonworks.FaceTrackingExtras
 
                     string sumP = Prefix + "Sum/" + cn, normP = Prefix + "Norm/" + cn, restP = Prefix + "Rest/" + cn;
                     Param(sumP); Param(normP, def: 1f); Param(restP, def: 1f);
+                    zeroed.Add(sumP);
 
+                    // Timing: animated parameters are written at the end of a frame, so every stage reads the
+                    // previous frame's values. Pose weights must all come from the same S snapshot, otherwise
+                    // they add up to ≠ 1 while the ears move and Unity fills the gap with the bone's default
+                    // pose (a small visible twitch). With S(t) the smoothed values of frame t, the pose of a frame
+                    // reads Norm and Rest computed from ΣS(t-3); so it weights each clip by S(t-3) = SD2
+                    // (S delayed twice) × Norm, multiplied directly in the pose tree (nested Direct trees).
+                    //
+                    // Cost:
+                    //  • Linear steps (hold, sum, delay) are single AAP clips weighted directly by the source
+                    //    parameter (value = weight × clip value) instead of 1D trees. Parameters written that way
+                    //    are also written by one shared "Zero" clip at full weight, so they never keep a stale
+                    //    value when their source weight drops to 0.
+                    //  • Entries that use the same animation share one delay chain and one pose slot – e.g.
+                    //    "ear up" for look up, smile and surprised is sampled once instead of three times.
                     var pose = new List<ChildMotion> { D(RestClip(s, ch), restP) };
+                    var clipChains = new Dictionary<AnimationClip, string>(); // clip → its SD1 parameter
 
                     foreach (var (def, e) in active)
                     {
                         string key = def.id.Replace("/", "");
-                        string sP = Prefix + "S/" + key, wP = Prefix + "W/" + key;
-                        Param(sP); Param(wP);
+                        string sP = Prefix + "S/" + key;
+                        Param(sP);
                         float baseInertia = ch == Channel.Tail ? s.tailInertia : s.inertia;
                         float k = Mathf.Clamp(e.overrideInertia ? e.inertia : baseInertia, 0f, 0.99f);
                         float str = Mathf.Clamp(e.strength, 0f, MaxStrength);
                         float dz = Mathf.Clamp(e.deadzone, 0f, 0.9f);
 
                         // 1) Smoothing: Σ source (dead zone + curve) * weight * strength * (1-k) ...
+                        //    Below the first point a 1D tree holds the first child, so the dead zone needs no
+                        //    extra point at 0; a linear response (curve = 1) needs only the end point.
                         foreach (var (src, w) in Sources(def, s))
                         {
                             Param(src); // VRChat face tracking input (only the ones actually used)
                             float gain = str * w * (1f - k);
-                            var inPts = new List<KeyValuePair<float, Motion>> { Pt(0f, Set(sP, 0f)) };
-                            if (dz > 0f) inPts.Add(Pt(dz, Set(sP, 0f)));
-                            foreach (float t in new[] { 0.25f, 0.5f, 0.75f, 1f })
+                            var inPts = new List<KeyValuePair<float, Motion>> { Pt(dz, Set(sP, 0f)) };
+                            var steps = Mathf.Abs(e.curve - 1f) < 0.001f ? new[] { 1f } : new[] { 0.25f, 0.5f, 0.75f, 1f };
+                            foreach (float t in steps)
                                 inPts.Add(Pt(dz + (1f - dz) * t, Set(sP, gain * Mathf.Pow(t, e.curve))));
                             root.Add(D(Tree1D($"Input {def.id} ← {src}", src, inPts), OneParam));
                         }
 
-                        //    ... + own previous value * k
-                        if (k > 0f)
-                            root.Add(D(Tree1D("Hold " + def.id, sP, new[] { Pt(0f, Set(sP, 0f)), Pt(Range, Set(sP, Range * k)) }), OneParam));
+                        //    ... + own previous value * k   (clip S=k, weighted by S)
+                        if (k > 0f) root.Add(D(Set(sP, k), sP));
 
-                        // 2) Sum per channel
-                        root.Add(D(Tree1D("Sum " + def.id, sP, new[] { Pt(0f, Set(sumP, 0f)), Pt(Range, Set(sumP, Range)) }), OneParam));
+                        // 2) Sum per channel   (clip Sum=1, weighted by S)
+                        root.Add(D(Set(sumP, 1f), sP));
 
-                        // 3) Weight = S * Norm as a bilinear product of two nested 1D trees:
-                        //    outer 1D on S: 0 → W=0, Range → (inner 1D on Norm: 0 → W=0, 1 → W=Range)
-                        //    ⇒ W = (S/Range) * Norm * Range = S * Norm.
-                        //    Every blend weight here sums to 1 and the tree hangs on the constant "One",
-                        //    so W is written with full weight every frame. (Weighting the tree by S
-                        //    instead lets W keep its last value when S → 0 – then Rest + W > 1 and the
-                        //    absolute positions of the clips add up: the ear moves out of the head.)
-                        var normInner = Tree1D("Weight " + def.id + " (Norm)", normP, new[] { Pt(0f, Set(wP, 0f)), Pt(1f, Set(wP, Range)) });
-                        root.Add(D(Tree1D("Weight " + def.id, sP, new[] { Pt(0f, Set(wP, 0f)), Pt(Range, normInner) }), OneParam));
-
-                        pose.Add(D(e.clip, wP));
+                        // 3) First delay, shared per clip: SD1(clip) = Σ S of all entries using that clip
+                        if (!clipChains.TryGetValue(e.clip, out var d1P))
+                        {
+                            d1P = Prefix + "SD1/" + cn + clipChains.Count;
+                            clipChains[e.clip] = d1P;
+                            Param(d1P);
+                            zeroed.Add(d1P);
+                        }
+                        root.Add(D(Set(d1P, 1f), sP));
                     }
 
-                    // Norm = 1 / max(1, Sum)
-                    float[] xs = { 0f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f, 4f, 5f, 6f, 8f, 10f, 14f, 20f };
+                    // 4) Second delay + pose slot per clip: weight = SD2 × Norm (nested Direct trees multiply)
+                    int ci = 0;
+                    foreach (var kv in clipChains)
+                    {
+                        string d2P = Prefix + "SD2/" + cn + ci++;
+                        Param(d2P);
+                        zeroed.Add(d2P);
+                        root.Add(D(Set(d2P, 1f), kv.Value));
+                        pose.Add(D(Direct("Pose " + kv.Key.name, new List<ChildMotion> { D(kv.Key, normP) }), d2P));
+                    }
+
+                    // Norm = 1 / max(1, Sum), piecewise linear. Points grow geometrically (×1.13): the
+                    // interpolation error of 1/x then stays below ~0.4 % everywhere with the fewest points.
+                    var xs = new List<float> { 0f };
+                    for (float x = 1f; x < 20f; x *= 1.13f) xs.Add(x);
+                    xs.Add(20f);
                     root.Add(D(Tree1D("Norm " + cn, sumP, xs.Select(x => Pt(x, Set(normP, 1f / Mathf.Max(1f, x))))), OneParam));
                     // Rest = max(0, 1 - Sum)
                     root.Add(D(Tree1D("Rest " + cn, sumP, new[] { Pt(0f, Set(restP, 1f)), Pt(1f, Set(restP, 0f)) }), OneParam));
@@ -1129,6 +1172,7 @@ namespace Gireisonworks.FaceTrackingExtras
                     root.Add(D(Direct("Pose " + ch, pose), OneParam));
                 }
 
+                if (zeroed.Count > 0) root.Add(D(ZeroClip("GWFTE Zero " + shortName, zeroed), OneParam));
                 var rootTree = Direct($"GW FT {shortName} (Direct)", root);
 
                 var sm = new AnimatorStateMachine { name = "GW FT " + shortName };

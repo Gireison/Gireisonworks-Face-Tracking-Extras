@@ -3,6 +3,24 @@
 All notable changes to **Gireisonworks – Face Tracking Extras** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.1] – 2026-12-06
+
+### Fixed
+
+- **Ears and tail no longer twitch** when moving between poses or returning to rest. The pose weights are now read from the same frame, so they always add up to 1. Before, Unity could fill a gap with the default pose for a frame.
+
+### Changed
+
+- **Faster animator:** expressions that use the same clip (for example Smile, Surprised and Eye Look Up all set to the ear-up clip) now share one smoothing chain and one pose slot. In a benchmark the generated layers need about 70 % of the animator time of 1.0. Using separate clips still works, it just costs a little more per extra clip.
+- Ears and tail react about 2 frames (≈ 30 ms at 60 fps) later than in 1.0, a side effect of the twitch fix.
+- The editor window shows the version number next to the title.
+
+### Added
+
+- Automated editor tests (`Tests/Editor`, not part of the Unity package) covering translations, auto-detection, controller build, VRChat asset sync, a pose simulation and the position cleanup. They pass on Unity 2022.3 and Unity 6.
+
+**After updating, open the editor and click *Build controller* once** so the controller is regenerated with the new structure.
+
 ## [1.0] – 2026-11-30
 
 Initial release.
@@ -31,4 +49,5 @@ Initial release.
 - **Prefab** created and configured by Gireison.
 - **Unity package:** `GWFTE.v.1.0.unitypackage` as the release download.
 
+[1.0.1]: https://github.com/Gireison/Gireisonworks-Face-Tracking-Extras/releases/tag/v1.0.1
 [1.0]: https://github.com/Gireison/Gireisonworks-Face-Tracking-Extras/releases/tag/v1.0

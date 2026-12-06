@@ -49,7 +49,7 @@ All inputs are floats from 0 to 1. The ears do **not** copy your eyes 1:1. An ad
 
 ## Requirements
 
-- Unity 2022.3 (VRChat's current Unity version)
+- Unity 2022.3 (VRChat's current Unity version). Also tested with Unity 6.
 - VRChat Avatars SDK 3
 - [VRCFury](https://vrcfury.com/) (the prefab uses a VRCFury Full Controller to merge the animator, menu and parameters into your avatar)
 - An avatar with ear (and optionally tail) bones, plus animation clips for each pose
@@ -62,7 +62,7 @@ All inputs are floats from 0 to 1. The ears do **not** copy your eyes 1:1. An ad
 
 ## Installation
 
-1. Download `GWFTE.v.1.0.unitypackage` from the [latest release](../../releases/latest) and import it into your Unity project (**Assets → Import Package → Custom Package**).
+1. Download `GWFTE.v.1.0.1.unitypackage` from the [latest release](../../releases/latest) and import it into your Unity project (**Assets → Import Package → Custom Package**).
    Alternatively, copy the folders `Editor`, `Face Tracking Extra` and `Icons` from this repository into your project's `Assets`.
 2. Drag `Face Tracking Extra/Gireisonworks - Face Tracking Extra.prefab` onto your avatar root.
 3. Open **Tools → Gireisonworks → Face Tracking Extras**.
@@ -96,8 +96,8 @@ For each channel (left ear, right ear, tail), the animator:
 
 1. **Collects the inputs:** reads the face tracking floats and applies deadzone, curve and strength to each.
 2. **Smooths them:** blends each value with its previous frame using the inertia factor, through Animated Animator Parameters.
-3. **Normalizes them:** scales the smoothed values so their sum never exceeds 1. The remainder goes to the rest pose.
-4. **Plays the poses:** a Direct BlendTree plays all pose clips with these weights.
+3. **Normalizes them:** scales the smoothed values so their sum never exceeds 1. The remainder goes to the rest pose. Short delay copies make sure all weights come from the same frame, so they always add up to exactly 1.
+4. **Plays the poses:** a Direct BlendTree plays all pose clips with these weights. Expressions that use the same clip share one pose slot, which keeps the animator cheap.
 
 All helper parameters live under the `GWFTE/` prefix and are local only. Only the enable toggles are synced.
 
@@ -116,10 +116,12 @@ Gireisonworks Facetracking/
 │   ├── GWFTE - Settings.asset                           your editor settings (created on first open, not in the repo)
 │   └── GWFTE Backups/                                   clip backups from the position cleanup (not needed for upload)
 ├── Icons/                      64×64 white menu icons (cat ears, cat tail)
+├── Tests/Editor/               automated editor tests (not in the Unity package)
 ├── Documentation~/             screenshot for this README (ignored by Unity)
 ├── gireisonworks-logo-3-wordmark.svg   logo for this README
 ├── README.md
-└── CHANGELOG.md
+├── CHANGELOG.md
+└── LICENSE
 ```
 
 ## Troubleshooting
@@ -127,7 +129,7 @@ Gireisonworks Facetracking/
 - **Ears don't move:**
   - Check that eye tracking is active in VRChat (`UserEyeTracking` must be true).
   - Check that the toggle in the menu is on.
-- **Ears stick out or drift at rest:**
+- **Ears twitch or stick out at rest:**
   - Rebuild the controller.
   - If your clips contain position data, remove it with the built-in tool.
 - **Visemes no longer move the ears:** make sure *Layer weight control* is enabled, so the disabled layer gets a weight of 0.
