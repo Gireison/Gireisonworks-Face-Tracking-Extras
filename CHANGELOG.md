@@ -3,6 +3,31 @@
 All notable changes to **Gireisonworks – Face Tracking Extras** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.2] – 2026-12-12
+
+### Changed
+
+- **Combined eye look, about 2.4× faster:** each ear now follows its own eye as one X/Y direction, and the tail follows both eyes together. VRChat computes these directions natively through custom face tracking expressions in the prefab. In a benchmark the default setup (ears and tail) needs 20 µs of animator time per frame instead of 49 µs, and 5 µs instead of 12 µs while tracking is off.
+- **Expressions take priority over the eye look:** surprised beats smile, smile beats eyes closed, and all of them beat looking around. Looking down while surprised now puts the ears fully up instead of halfway. Before, all inputs were mixed.
+- Ears and tail react about 2 frames sooner again.
+- A pose strength below 1 now always keeps the rest of the way in the rest pose. With the tail idle loop, that part of the idle keeps playing even at full gaze.
+
+### Added
+
+- *Combined eye look* toggle under Features, on by default. Switch it off to get the 1.1 animator.
+
+**After updating, open the editor and click *Build controller* once.** The import updates the prefab, so it needs no changes on your avatar.
+
+## [1.1] – 2026-12-09
+
+### Added
+
+- **Looping tail idle (optional, off by default):** assign an idle animation in the tail section and it plays in a loop instead of the still rest pose while tail tracking is on. It fades out as the tail follows your gaze and fades back in afterwards.
+
+### Removed
+
+- The *Playable layer* choice under layer weight control. The VRCFury prefab (Full Controller) decides where the controller is merged, which is the FX layer, so the layer control now always targets FX.
+
 ## [1.0.1] – 2026-12-06
 
 ### Fixed
@@ -49,5 +74,6 @@ Initial release.
 - **Prefab** created and configured by Gireison.
 - **Unity package:** `GWFTE.v.1.0.unitypackage` as the release download.
 
+[1.1]: https://github.com/Gireison/Gireisonworks-Face-Tracking-Extras/releases/tag/v1.1
 [1.0.1]: https://github.com/Gireison/Gireisonworks-Face-Tracking-Extras/releases/tag/v1.0.1
 [1.0]: https://github.com/Gireison/Gireisonworks-Face-Tracking-Extras/releases/tag/v1.0

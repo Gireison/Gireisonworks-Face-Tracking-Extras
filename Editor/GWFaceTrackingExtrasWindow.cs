@@ -36,12 +36,14 @@ namespace Gireisonworks.FaceTrackingExtras
         const string ControllerGuid = "306991dbbb919e14aa23d5412e7b9cfb";
         const string Prefix = "GWFTE/";
         const string OneParam = Prefix + "One";
+        const string IdlePhaseParam = Prefix + "TailIdlePhase";
         const string DummyPath = "__GWFTE_Disabled_Dummy__";
         const string SettingsFileName = "GWFTE - Settings.asset";
-        const string VersionLabel = "v1.0.1";
+        const string VersionLabel = "v1.2";
         const float MaxStrength = 2f;
         const int MenuMaxControls = 8;   // VRChat limit per menu page
-        static readonly string[] PlayableLayers = { "FX", "Gesture", "Action", "Additive" };
+        // The VRCFury prefab (Full Controller) merges this controller into the FX layer; VRCFury fixes the layer indices.
+        const string LayerControlPlayable = "FX";
 
         enum Channel { Left, Right, Tail }
         enum Role { Rest, Up, Down, In, Out, Left, Right }
@@ -463,6 +465,7 @@ namespace Gireisonworks.FaceTrackingExtras
             bool smile = EditorGUILayout.ToggleLeft(T("featSmile"), settings.useSmile);
             bool surprised = EditorGUILayout.ToggleLeft(T("featSurprised"), settings.useSurprised);
             bool tail = EditorGUILayout.ToggleLeft(new GUIContent(T("featTail"), T("featTailTip")), settings.useTail);
+            settings.combineEyeLook = EditorGUILayout.ToggleLeft(new GUIContent(T("featCombine"), T("featCombineTip")), settings.combineEyeLook);
             bool newlyEnabled = (look && !settings.useEyeLook) || (closed && !settings.useEyeClosed)
                                 || (smile && !settings.useSmile) || (surprised && !settings.useSurprised)
                                 || (tail && !settings.useTail);
@@ -497,17 +500,8 @@ namespace Gireisonworks.FaceTrackingExtras
             settings.transitionTime = EditorGUILayout.Slider(new GUIContent(T("transTime"), T("transTimeTip")), settings.transitionTime, 0f, 1f);
 
             settings.useLayerControl = EditorGUILayout.Toggle(new GUIContent(T("layerControl"), T("layerControlTip")), settings.useLayerControl);
-            if (settings.useLayerControl)
-            {
-                using (new EditorGUI.IndentLevelScope())
-                {
-                    int pi = Mathf.Max(0, Array.IndexOf(PlayableLayers, settings.layerControlPlayable));
-                    pi = EditorGUILayout.Popup(new GUIContent(T("playableLayer"), T("playableLayerTip")), pi,
-                        PlayableLayers.Select(x => new GUIContent(x)).ToArray());
-                    settings.layerControlPlayable = PlayableLayers[pi];
-                }
-                if (Builder.SdkAvailable == false) EditorGUILayout.HelpBox(T("sdkMissing"), MessageType.Warning);
-            }
+            if (settings.useLayerControl && Builder.SdkAvailable == false)
+                EditorGUILayout.HelpBox(T("sdkMissing"), MessageType.Warning);
             EditorGUILayout.HelpBox((settings.useLayerControl ? T("layerControlInfo") : T("offInfo")) + "\n" + T("syncInfo"), MessageType.None);
         }
 
@@ -538,6 +532,9 @@ namespace Gireisonworks.FaceTrackingExtras
             settings.tailUseSurprised = EditorGUILayout.ToggleLeft(T("tailSurprised"), settings.tailUseSurprised);
             settings.tailUseEyeClosed = EditorGUILayout.ToggleLeft(T("tailClosed"), settings.tailUseEyeClosed);
             settings.restTail = (AnimationClip)EditorGUILayout.ObjectField(T("restTail"), settings.restTail, typeof(AnimationClip), false);
+            settings.useTailIdle = EditorGUILayout.ToggleLeft(new GUIContent(T("useTailIdle"), T("useTailIdleTip")), settings.useTailIdle);
+            if (settings.useTailIdle)
+                settings.tailIdle = (AnimationClip)EditorGUILayout.ObjectField(new GUIContent(T("tailIdle"), T("useTailIdleTip")), settings.tailIdle, typeof(AnimationClip), false);
             DrawChannel(Channel.Tail, null);
         }
 
@@ -612,6 +609,7 @@ namespace Gireisonworks.FaceTrackingExtras
             if (anyLeft && settings.restLeft == null) list.Add(T("errRestL"));
             if (anyRight && settings.restRight == null) list.Add(T("errRestR"));
             if (anyTail && settings.restTail == null) list.Add(T("errRestTail"));
+            if (anyTail && settings.useTailIdle && settings.tailIdle == null) list.Add(T("errTailIdle"));
             if (settings.useTail && !anyTail) list.Add(T("errTailNone"));
             if (!anyLeft && !anyRight && !anyTail) list.Add(T("errNone"));
             if (string.IsNullOrWhiteSpace(settings.enableParameter)) list.Add(T("errEnableParam"));
@@ -725,6 +723,7 @@ namespace Gireisonworks.FaceTrackingExtras
                 .Select(g => AssetDatabase.GUIDToAssetPath(g)).Where(p => p.EndsWith(".anim", StringComparison.OrdinalIgnoreCase))
                 .Where(p => !p.Contains("/" + BackupFolderName + "/"))
                 .Select(p => AssetDatabase.LoadAssetAtPath<AnimationClip>(p)).Where(c => c != null).ToList();
+            if (settings.useTailIdle) clips.Remove(settings.tailIdle); // "Tail_Idle" must not become the rest pose as well
             string ctrlFolder = ControllerFolder();
 
             int found = 0, missing = 0;
@@ -757,6 +756,7 @@ namespace Gireisonworks.FaceTrackingExtras
         {
             var list = new List<AnimationClip> { settings.restLeft, settings.restRight };
             if (settings.useTail) list.Add(settings.restTail);
+            if (settings.useTail && settings.useTailIdle) list.Add(settings.tailIdle);
             list.AddRange(Defs.Where(d => GroupEnabled(settings, d.group)).Select(EntryOf).Where(e => e.enabled).Select(e => e.clip));
             return list.Where(c => c != null).Distinct().ToList();
         }
@@ -1000,6 +1000,30 @@ namespace Gireisonworks.FaceTrackingExtras
             static ChildMotion D(Motion m, string weightParam) =>
                 new ChildMotion { motion = m, directBlendParameter = weightParam, timeScale = 1f };
 
+            /// Rest values of everything the idle clip doesn't animate itself (null if it covers the whole rest pose).
+            AnimationClip RestRemainder(AnimationClip rest, AnimationClip idle)
+            {
+                string Key(EditorCurveBinding b)
+                {
+                    string prop = b.propertyName;
+                    if (b.type == typeof(Transform))
+                        prop = prop.StartsWith("localEuler", StringComparison.Ordinal) || prop.StartsWith("m_LocalRotation", StringComparison.Ordinal)
+                            ? "rotation" : prop.Split('.')[0];
+                    return b.path + "|" + b.type.FullName + "|" + prop;
+                }
+                var covered = new HashSet<string>(AnimationUtility.GetCurveBindings(idle).Select(Key));
+                var left = AnimationUtility.GetCurveBindings(rest).Where(b => !covered.Contains(Key(b))).ToList();
+                if (left.Count == 0) return null;
+                var c = new AnimationClip { name = "GWFTE Tail Rest (not in idle)" };
+                foreach (var b in left)
+                {
+                    float v = AnimationUtility.GetEditorCurve(rest, b).Evaluate(0f);
+                    AnimationUtility.SetEditorCurve(c, b, new AnimationCurve(new Keyframe(0f, v), new Keyframe(1f / 60f, v)));
+                }
+                Persist(c);
+                return c;
+            }
+
             AnimatorStateTransition Transition(AnimatorState from, AnimatorState to, float duration)
             {
                 var t = from.AddTransition(to);
@@ -1071,12 +1095,139 @@ namespace Gireisonworks.FaceTrackingExtras
 
                 BuildLayer(s, "GW Face Tracking Ears", "Ears", s.enableParameter, new[] { Channel.Left, Channel.Right });
                 if (buildTail)
+                {
                     BuildLayer(s, "GW Face Tracking Tail", "Tail", s.tailEnableParameter, new[] { Channel.Tail });
+                    if (s.useTailIdle && s.tailIdle != null) BuildIdleClock(s.tailIdle);
+                }
+            }
+
+            /// Small layer that only counts a parameter from 0 to 1 over the length of the idle clip, in a loop.
+            /// It drives the Motion Time of the tail state: inside a Direct BlendTree the playback speed depends
+            /// on the weights of all motions, which would make the idle crawl. The pose clips are still poses and
+            /// the helper clips are constant, so the shared motion time doesn't matter to them.
+            void BuildIdleClock(AnimationClip idle)
+            {
+                var clip = new AnimationClip { name = "GWFTE Idle Clock" };
+                AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve("", typeof(Animator), IdlePhaseParam),
+                    AnimationCurve.Linear(0f, 0f, Mathf.Max(idle.length, 1f / 60f), 1f));
+                var loop = AnimationUtility.GetAnimationClipSettings(clip);
+                loop.loopTime = true;
+                AnimationUtility.SetAnimationClipSettings(clip, loop);
+                Persist(clip);
+
+                var sm = new AnimatorStateMachine { name = "GW FT Tail Idle Clock" };
+                Persist(sm);
+                var st = sm.AddState("Clock", new Vector3(300, 0, 0));
+                if (!AssetDatabase.Contains(st)) Persist(st);
+                st.motion = clip;
+                st.writeDefaultValues = true;
+                sm.defaultState = st;
+                ctrl.AddLayer(new AnimatorControllerLayer { name = "GW Face Tracking Tail Idle Clock", defaultWeight = 1f, stateMachine = sm });
+            }
+
+            /// Combined eye look: instead of smoothing every expression and normalizing the sum, each ear/tail uses
+            ///   • one smoothed X/Y pair for the gaze, played by a 2D blend tree. The raw pair comes from VRChat
+            ///     (custom face tracking expressions in the prefab): ears use their own eye, X+ = in, Y+ = up;
+            ///     the tail uses both eyes, X+ = right, Y+ = up.
+            ///   • one smoothed value per expression, stacked on top as 1D trees: 0 = whatever is below, full = the
+            ///     expression alone. Later stages win: gaze, eyes closed, smile, surprised.
+            /// Blend trees like these always have a total weight of 1, so no Sum/Norm/Rest or delay stages are needed.
+            /// Returns the pose motion; the smoothing motions are added to root.
+            Motion CombinedChannel(GWFaceTrackingExtrasSettings s, Channel ch, string cn,
+                List<(Def def, GWFaceTrackingExtrasSettings.Entry e)> active, List<ChildMotion> root, ref bool usesIdleClock)
+            {
+                bool tail = ch == Channel.Tail;
+                float Inertia(GWFaceTrackingExtrasSettings.Entry e) =>
+                    Mathf.Clamp(e.overrideInertia ? e.inertia : tail ? s.tailInertia : s.inertia, 0f, 0.99f);
+
+                Motion rest = RestClip(s, ch);
+                if (tail && s.useTailIdle && s.tailIdle != null)
+                {
+                    usesIdleClock = true;
+                    var remainder = RestRemainder(s.restTail, s.tailIdle);
+                    rest = remainder == null ? (Motion)s.tailIdle
+                        : Direct("Tail idle", new List<ChildMotion> { D(s.tailIdle, OneParam), D(remainder, OneParam) });
+                }
+
+                // Response of one entry: dead zone, then curve up to strength (sign -1 = negative half of an axis)
+                IEnumerable<KeyValuePair<float, Motion>> Response(GWFaceTrackingExtrasSettings.Entry e, string target, float gain, float sign)
+                {
+                    float dz = Mathf.Clamp(e.deadzone, 0f, 0.9f);
+                    yield return Pt(sign * dz, Set(target, 0f));
+                    var steps = Mathf.Abs(e.curve - 1f) < 0.001f ? new[] { 1f } : new[] { 0.25f, 0.5f, 0.75f, 1f };
+                    foreach (float t in steps)
+                        yield return Pt(sign * (dz + (1f - dz) * t), Set(target, sign * gain * Mathf.Pow(t, e.curve)));
+                }
+
+                // ---- gaze
+                var gaze = active.Where(a => a.def.group == Group.Look || a.def.group == Group.Tail)
+                    .ToDictionary(a => a.def.role, a => a.e);
+                Role posX = tail ? Role.Right : Role.In, negX = tail ? Role.Left : Role.Out;
+
+                string Axis(string axis, Role pos, Role neg)
+                {
+                    gaze.TryGetValue(pos, out var p); gaze.TryGetValue(neg, out var n);
+                    string raw = Prefix + "Gaze/" + cn + axis, sP = Prefix + "S/Gaze" + cn + axis;
+                    Param(sP);
+                    if (p == null && n == null) return sP;
+                    Param(raw);
+                    // one smoothed value per axis → one inertia per axis (the slower of both directions)
+                    float k = Mathf.Max(p != null ? Inertia(p) : 0f, n != null ? Inertia(n) : 0f);
+                    var pts = new List<KeyValuePair<float, Motion>>();
+                    if (n != null) pts.AddRange(Response(n, sP, Mathf.Clamp(n.strength, 0f, MaxStrength) * (1f - k), -1f));
+                    if (p != null) pts.AddRange(Response(p, sP, Mathf.Clamp(p.strength, 0f, MaxStrength) * (1f - k), 1f));
+                    root.Add(D(Tree1D("Input " + raw, raw, pts), OneParam));
+                    if (k > 0f)
+                        root.Add(D(Tree1D("Hold " + sP, sP, new[] { Pt(-MaxStrength, Set(sP, -MaxStrength * k)), Pt(MaxStrength, Set(sP, MaxStrength * k)) }), OneParam));
+                    return sP;
+                }
+
+                Motion pose = rest;
+                if (gaze.Count > 0)
+                {
+                    Motion Dir(Role r) => gaze.TryGetValue(r, out var e) ? e.clip : rest;
+                    var bt = new BlendTree { name = "Gaze " + ch, blendType = BlendTreeType.SimpleDirectional2D,
+                        blendParameter = Axis("X", posX, negX), blendParameterY = Axis("Y", Role.Up, Role.Down) };
+                    Persist(bt);
+                    ChildMotion At(Motion m, float x, float y) => new ChildMotion { motion = m, position = new Vector2(x, y), timeScale = 1f };
+                    bt.children = new[] { At(rest, 0f, 0f), At(Dir(posX), 1f, 0f), At(Dir(negX), -1f, 0f), At(Dir(Role.Up), 0f, 1f), At(Dir(Role.Down), 0f, -1f) };
+                    pose = bt;
+                }
+
+                // ---- expressions, lowest priority first
+                void Stage(string name, GWFaceTrackingExtrasSettings.Entry e, params (string param, float weight)[] sources)
+                {
+                    string sP = Prefix + "S/" + name + cn;
+                    Param(sP);
+                    float k = Inertia(e), strength = Mathf.Clamp(e.strength, 0f, MaxStrength);
+                    foreach (var (src, w) in sources)
+                    {
+                        Param(src);
+                        root.Add(D(Tree1D($"Input {name} ← {src}", src, Response(e, sP, strength * w * (1f - k), 1f)), OneParam));
+                    }
+                    if (k > 0f) root.Add(D(Set(sP, k), sP)); // never negative → can weight its own hold clip
+                    // Below strength 1 the full expression is a rest/clip mix, so it still replaces the gaze completely.
+                    Motion full = strength >= 1f ? (Motion)e.clip
+                        : Tree1D(name + " full", OneParam, new[] { Pt(0f, rest), Pt(1f / strength, e.clip) });
+                    pose = Tree1D(name + " over the rest " + ch, sP, new[] { Pt(0f, pose), Pt(Mathf.Min(1f, strength), full) });
+                }
+
+                if (tail)
+                {
+                    if (s.tailUseEyeClosed && gaze.TryGetValue(Role.Down, out var d)) Stage("Closed", d, ("EyeClosedLeft", 0.5f), ("EyeClosedRight", 0.5f));
+                    if (s.tailUseSurprised && gaze.TryGetValue(Role.Up, out var u)) Stage("Surprised", u, ("EyeWideLeft", 0.5f), ("EyeWideRight", 0.5f));
+                }
+                else
+                    foreach (var g in new[] { Group.Closed, Group.Smile, Group.Surprised })
+                        foreach (var (def, e) in active.Where(a => a.def.group == g))
+                            Stage(g.ToString(), e, (def.id, 1f));
+                return pose;
             }
 
             void BuildLayer(GWFaceTrackingExtrasSettings s, string layerName, string shortName, string enableParam, Channel[] channels)
             {
                 Param(enableParam, AnimatorControllerParameterType.Bool, 1f);
+                bool usesIdleClock = false;
                 var root = new List<ChildMotion>();
                 var zeroed = new List<string>(); // parameters only written by weighted "leaf" clips (see Zero clip below)
 
@@ -1085,6 +1236,12 @@ namespace Gireisonworks.FaceTrackingExtras
                     string cn = ch == Channel.Left ? "L" : ch == Channel.Right ? "R" : "T";
                     var active = window.ActiveEntries(s, ch).ToList();
                     if (active.Count == 0) continue;
+
+                    if (s.combineEyeLook)
+                    {
+                        root.Add(D(CombinedChannel(s, ch, cn, active, root, ref usesIdleClock), OneParam));
+                        continue;
+                    }
 
                     string sumP = Prefix + "Sum/" + cn, normP = Prefix + "Norm/" + cn, restP = Prefix + "Rest/" + cn;
                     Param(sumP); Param(normP, def: 1f); Param(restP, def: 1f);
@@ -1104,7 +1261,18 @@ namespace Gireisonworks.FaceTrackingExtras
                     //    value when their source weight drops to 0.
                     //  • Entries that use the same animation share one delay chain and one pose slot – e.g.
                     //    "ear up" for look up, smile and surprised is sampled once instead of three times.
-                    var pose = new List<ChildMotion> { D(RestClip(s, ch), restP) };
+                    var pose = new List<ChildMotion>();
+                    bool idleLoop = ch == Channel.Tail && s.useTailIdle && s.tailIdle != null;
+                    if (idleLoop)
+                    {
+                        // The idle loop takes the place of the rest pose; same weight, so the sum stays 1.
+                        // Its playback position comes from the idle clock layer (see BuildIdleClock).
+                        pose.Add(D(s.tailIdle, restP));
+                        usesIdleClock = true;
+                        var remainder = RestRemainder(s.restTail, s.tailIdle);
+                        if (remainder != null) pose.Add(D(remainder, restP));
+                    }
+                    else pose.Add(D(RestClip(s, ch), restP));
                     var clipChains = new Dictionary<AnimationClip, string>(); // clip → its SD1 parameter
 
                     foreach (var (def, e) in active)
@@ -1189,6 +1357,12 @@ namespace Gireisonworks.FaceTrackingExtras
                 if (!AssetDatabase.Contains(on)) Persist(on);
                 on.motion = rootTree;
                 on.writeDefaultValues = true;
+                if (usesIdleClock)
+                {
+                    Param(IdlePhaseParam);
+                    on.timeParameterActive = true; // Motion Time
+                    on.timeParameter = IdlePhaseParam;
+                }
 
                 sm.defaultState = off;
 
@@ -1200,8 +1374,8 @@ namespace Gireisonworks.FaceTrackingExtras
                 int layerIndex = ctrl.layers.Length; // index this layer will get below
                 if (layerControl)
                 {
-                    AddLayerControl(off, s.layerControlPlayable, layerIndex, 0f, dur);
-                    AddLayerControl(on, s.layerControlPlayable, layerIndex, 1f, dur);
+                    AddLayerControl(off, LayerControlPlayable, layerIndex, 0f, dur);
+                    AddLayerControl(on, LayerControlPlayable, layerIndex, 1f, dur);
                 }
                 // Off → On: enable == true AND (eye tracking == true)
                 var toOn = Transition(off, on, dur);

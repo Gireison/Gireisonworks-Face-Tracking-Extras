@@ -21,9 +21,14 @@ namespace Gireisonworks.FaceTrackingExtras
         public bool useSmile = true;
         public bool useSurprised = true;
 
+        // Eye look as one X/Y pair per ear/tail (gaze computed natively by VRChat), expressions override it. Off = animator as in v1.1.
+        public bool combineEyeLook = true;
+
         // ---------------------------------------------------------------- tail
         public bool useTail;
         public AnimationClip restTail;
+        public bool useTailIdle;               // opt-in: looping idle animation instead of the still rest pose
+        public AnimationClip tailIdle;
         [Range(0f, 0.99f)] public float tailInertia = 0.96f;
         public bool tailUseSurprised = true;   // eyes wide also raise the tail
         public bool tailUseEyeClosed = false;  // eyes closed also lower the tail
@@ -45,7 +50,6 @@ namespace Gireisonworks.FaceTrackingExtras
         // Layer weight control: when disabled the layer sets its own weight to 0 (VRC Animator Layer Control),
         // so it stays passive even if a build tool forces Write Defaults on.
         public bool useLayerControl = true;
-        public string layerControlPlayable = "FX";
 
         public List<Entry> entries = new List<Entry>();
 

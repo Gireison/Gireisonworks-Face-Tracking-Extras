@@ -52,10 +52,18 @@ namespace Gireisonworks.FaceTrackingExtras.Tests
                 if (c != null)
                 {
                     Section("autoassign", () => TestAutoAssign(c));
+                    // v1.1 animator (combined eye look off)
+                    c.s.combineEyeLook = false;
                     Section("build", () => TestBuild(c));
                     Section("vrcsync", () => TestVrcSync(c));
                     Section("features", () => TestFeatures(c));
                     Section("simulation", () => TestSimulation(c));
+                    Section("idle", () => TestTailIdle(c));
+                    // default animator since 1.2 (combined eye look on)
+                    c.s.combineEyeLook = true;
+                    Section("combined build", () => TestBuild(c));
+                    Section("combined simulation", () => TestCombinedSimulation(c));
+                    Section("combined idle", () => TestTailIdle(c));
                     Section("positions", () => TestPositions(c));
                 }
             }
@@ -184,6 +192,7 @@ namespace Gireisonworks.FaceTrackingExtras.Tests
             Check("open: expressions menu found", c.menu != null && c.menu.name == "GWFTE - Menu");
             Check("open: ear icon found", c.s.earMenuIcon != null && c.s.earMenuIcon.name == "icon-cat-ears");
             Check("open: tail icon found", c.s.tailMenuIcon != null && c.s.tailMenuIcon.name == "icon-cat-tail");
+            Check("open: combined eye look on by default", c.s.combineEyeLook);
             Check("open: 18 entries", c.s.entries.Count == 18, c.s.entries.Count.ToString());
             return c;
         }
@@ -243,8 +252,9 @@ namespace Gireisonworks.FaceTrackingExtras.Tests
         {
             var s = c.s;
             s.useLayerControl = true;
-            s.layerControlPlayable = "FX";
             string guidBefore = AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(c.ctrl));
+            bool comb = s.combineEyeLook;
+            string M(string n) => (comb ? "combined " : "") + n;
             c.Call("Build");
             var ctrl = c.ctrl;
             Check("build: message reports success", c.Message != null && c.Message.StartsWith("Controller built"), c.Message);
@@ -299,6 +309,13 @@ namespace Gireisonworks.FaceTrackingExtras.Tests
                 Check($"build[{ln}]: all clips persisted or user assets", clips.All(AssetDatabase.Contains));
                 var root = (BlendTree)on.motion;
                 Check($"build[{ln}]: every root child has a weight parameter", root.children.All(x => !string.IsNullOrEmpty(x.directBlendParameter)));
+                if (comb)
+                {
+                    var gazeTrees = Trees(on.motion).Where(t => t.name.StartsWith("Gaze ")).ToList();
+                    Check(M($"build[{ln}]: one 2D gaze tree per channel"), gazeTrees.Count == (li == 1 ? 2 : 1)
+                        && gazeTrees.All(t => t.blendType == BlendTreeType.SimpleDirectional2D && t.children.Length == 5), gazeTrees.Count.ToString());
+                    continue;
+                }
                 var zero = root.children.FirstOrDefault(x => x.motion is AnimationClip zc && zc.name.StartsWith("GWFTE Zero"));
                 Check($"build[{ln}]: zero clip at full weight", zero.motion != null && zero.directBlendParameter == "GWFTE/One");
                 var weighted = root.children.Where(x => x.directBlendParameter != "GWFTE/One")
@@ -317,8 +334,16 @@ namespace Gireisonworks.FaceTrackingExtras.Tests
             Check("build: UserEyeTracking bool", p.TryGetValue("UserEyeTracking", out var et) && et.type == AnimatorControllerParameterType.Bool);
             Check("build: ear enable bool default true", p.TryGetValue("GWFTE/EnableEarTracking", out var ee) && ee.type == AnimatorControllerParameterType.Bool && ee.defaultBool);
             Check("build: tail enable bool default true", p.TryGetValue("GWFTE/EnableTailTracking", out var te) && te.type == AnimatorControllerParameterType.Bool && te.defaultBool);
-            foreach (var input in new[] { "EyeLookOutLeft", "EyeLookUpRight", "EyeClosedLeft", "EyeWideRight", "MouthCornerPullLeft" })
-                Check($"build: input {input} float", p.TryGetValue(input, out var ip) && ip.type == AnimatorControllerParameterType.Float);
+            var inputs = comb ? new[] { "GWFTE/Gaze/LX", "GWFTE/Gaze/LY", "GWFTE/Gaze/RX", "GWFTE/Gaze/RY", "GWFTE/Gaze/TX", "GWFTE/Gaze/TY",
+                    "EyeClosedLeft", "EyeWideRight", "MouthCornerPullLeft" }
+                : new[] { "EyeLookOutLeft", "EyeLookUpRight", "EyeClosedLeft", "EyeWideRight", "MouthCornerPullLeft" };
+            foreach (var input in inputs)
+                Check(M($"build: input {input} float"), p.TryGetValue(input, out var ip) && ip.type == AnimatorControllerParameterType.Float);
+            if (comb)
+            {
+                Check("combined build: raw eye look not used", !p.Keys.Any(n => n.StartsWith("EyeLook")), string.Join(", ", p.Keys.Where(n => n.StartsWith("EyeLook"))));
+                Check("combined build: no normalization stages", !p.Keys.Any(n => n.StartsWith("GWFTE/Norm/") || n.StartsWith("GWFTE/SD")));
+            }
 
             // rebuilding does not leak sub-assets
             int subs = AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GetAssetPath(ctrl)).Length;
@@ -539,6 +564,202 @@ namespace Gireisonworks.FaceTrackingExtras.Tests
             c.ctrl.layers = generated;
             Object.DestroyImmediate(visemeClip, true);
             Object.DestroyImmediate(vsm, true);
+        }
+
+        // ------------------------------------------------------------------ combined eye look simulation
+        // VRChat computes the GWFTE/Gaze/* pairs from the prefab's custom expressions; here they are set directly.
+
+        static void TestCombinedSimulation(Ctx c)
+        {
+            c.s.useLayerControl = false;
+            c.Call("Build");
+            var root = new GameObject("Combined Avatar");
+            Transform Bone(string path)
+            {
+                Transform t = root.transform;
+                foreach (var part in path.Split('/'))
+                {
+                    var ch = t.Find(part);
+                    if (ch == null) { ch = new GameObject(part).transform; ch.SetParent(t, false); }
+                    t = ch;
+                }
+                t.localPosition = new Vector3(0.5f, 0.5f, 0.5f);
+                return t;
+            }
+            var earL = Bone(EarPathL); var earR = Bone(EarPathR); var tail = Bone(TailPath);
+            var anim = root.AddComponent<Animator>();
+            anim.runtimeAnimatorController = c.ctrl;
+            anim.Rebind();
+            float A(float v) => v > 180 ? v - 360 : v;
+            float Pitch(Transform t) => A(t.localEulerAngles.x);
+            float Yaw(Transform t) => A(t.localEulerAngles.y);
+            float Roll(Transform t) => A(t.localEulerAngles.z);
+            float posErr = 0f;
+            void Step(int frames)
+            {
+                for (int i = 0; i < frames; i++)
+                {
+                    anim.Update(1f / 60f);
+                    foreach (var t in new[] { earL, earR, tail }) posErr = Mathf.Max(posErr, (t.localPosition - RestPos).magnitude);
+                }
+            }
+            var used = new[] { "GWFTE/Gaze/LX", "GWFTE/Gaze/LY", "GWFTE/Gaze/RX", "GWFTE/Gaze/RY", "GWFTE/Gaze/TX", "GWFTE/Gaze/TY",
+                "EyeClosedLeft", "EyeClosedRight", "EyeWideLeft", "EyeWideRight", "MouthCornerPullLeft", "MouthCornerPullRight" };
+            void Reset() { foreach (var n in used) anim.SetFloat(n, 0f); Step(600); }
+            string Ear(Transform t) => $"pitch {Pitch(t):F2} yaw {Yaw(t):F2}";
+
+            anim.SetBool("UserEyeTracking", true);
+            Step(30);
+            posErr = 0f; // ignore the fade-in from Disabled
+            Check("csim: all inputs 0 → rest pose", Mathf.Abs(Pitch(earL)) < 0.5f && Mathf.Abs(Yaw(earL)) < 0.5f && Mathf.Abs(Roll(tail)) < 0.5f, Ear(earL));
+
+            // each ear follows its own eye
+            anim.SetFloat("GWFTE/Gaze/LX", 1f);
+            Step(3); float early = Yaw(earL);
+            Step(300);
+            Check("csim: left eye in → left ear rotates in", Yaw(earL) > 20f && Yaw(earL) < 30.5f, Ear(earL));
+            Check("csim: inertia – ear does not jump instantly", Mathf.Abs(early) < Yaw(earL) * 0.5f, $"after 3 frames {early:F2}");
+            Check("csim: right ear ignores the left eye", Mathf.Abs(Yaw(earR)) < 0.5f, Ear(earR));
+            anim.SetFloat("GWFTE/Gaze/RX", 1f);
+            Step(300);
+            Check("csim: cross-eyed → both ears in", Yaw(earL) > 20f && Yaw(earR) < -20f, Ear(earL) + " / " + Ear(earR));
+            Reset();
+
+            // priorities: surprised > smile > eyes closed > gaze
+            anim.SetFloat("GWFTE/Gaze/LY", -1f); anim.SetFloat("EyeWideLeft", 1f);
+            Step(300);
+            Check("csim: surprised beats looking down", Pitch(earL) < -35f && Pitch(earL) >= -40.5f, Ear(earL));
+            Reset();
+            anim.SetFloat("GWFTE/Gaze/LX", 1f); anim.SetFloat("EyeClosedLeft", 1f);
+            Step(300);
+            Check("csim: eyes closed replaces the gaze", Pitch(earL) > 10f && Mathf.Abs(Yaw(earL)) < 1f, Ear(earL));
+            anim.SetFloat("MouthCornerPullLeft", 1f);
+            Step(300);
+            Check("csim: smile beats eyes closed", Pitch(earL) < -10f && Mathf.Abs(Yaw(earL)) < 1f, Ear(earL)); // fixture: smile → Ear_Up
+            anim.SetFloat("EyeWideLeft", 1f); anim.SetFloat("GWFTE/Gaze/LY", -1f);
+            Step(300);
+            Check("csim: everything at once → surprised", Pitch(earL) < -35f && Mathf.Abs(Yaw(earL)) < 1f, Ear(earL));
+            Reset();
+
+            // tail: combined gaze, surprise overrides it
+            anim.SetFloat("GWFTE/Gaze/TX", -1f);
+            Step(300);
+            Check("csim: gaze left swings the tail left", Roll(tail) > 10f, $"roll {Roll(tail):F2}");
+            anim.SetFloat("EyeWideLeft", 1f); anim.SetFloat("EyeWideRight", 1f);
+            Step(300);
+            Check("csim: surprise overrides the tail gaze", Pitch(tail) < -20f && Mathf.Abs(Roll(tail)) < 1f, $"pitch {Pitch(tail):F2} roll {Roll(tail):F2}");
+            Reset();
+
+            // random input: never past the poses, position never leaves the rest position (weights add up to 1)
+            var rnd = new System.Random(7);
+            for (int i = 0; i < 40; i++)
+            {
+                foreach (var n in used) anim.SetFloat(n, n.Contains("Gaze") ? (float)rnd.NextDouble() * 2f - 1f : (float)rnd.NextDouble());
+                Step(15);
+                Check($"csim: random input {i} within the poses", Pitch(earL) >= -40.5f && Pitch(earL) <= 35.5f && Mathf.Abs(Yaw(earL)) <= 30.5f, Ear(earL));
+            }
+            Reset();
+            Check("csim: returns to rest pose", Mathf.Abs(Pitch(earL)) < 0.5f && Mathf.Abs(Yaw(earL)) < 0.5f && Mathf.Abs(Roll(tail)) < 0.5f, Ear(earL));
+            Check("csim: position never leaves the rest position", posErr < 0.002f, posErr.ToString("F4"));
+
+            anim.SetBool("GWFTE/EnableEarTracking", false);
+            Step(30);
+            Check("csim: toggle off → Disabled state", anim.GetCurrentAnimatorStateInfo(0).IsName("Disabled"));
+            Object.DestroyImmediate(root);
+        }
+
+        // ------------------------------------------------------------------ looping tail idle
+
+        static void TestTailIdle(Ctx c)
+        {
+            const float Len = 2f;
+            var s = c.s;
+            Check("idle: off by default", !s.useTailIdle);
+            c.Call("Build");
+            string Dump() => string.Join("\n", c.ctrl.layers.SelectMany(l => Trees(State(l, "Active").motion)).SelectMany(t => t.children)
+                .Select(x => $"{x.motion.name}|{x.directBlendParameter}|{x.timeScale}"));
+            string plain = Dump();
+            int plainAssets = AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GetAssetPath(c.ctrl)).Length;
+
+            s.useTailIdle = true;
+            Check("idle: missing clip is reported", ((List<string>)c.Call("Validate")).Contains(GWLoc.T("errTailIdle")));
+
+            // not set to loop, no position curves, sways 0 → 20 → 0 degrees
+            var idle = new AnimationClip { name = "Tail_Idle" };
+            Curve(idle, TailPath, "localEulerAnglesRaw.x", 0f);
+            Curve(idle, TailPath, "localEulerAnglesRaw.y", 0f);
+            AnimationUtility.SetEditorCurve(idle, EditorCurveBinding.FloatCurve(TailPath, typeof(Transform), "localEulerAnglesRaw.z"),
+                new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(Len / 2, 20f), new Keyframe(Len, 0f)));
+            AssetDatabase.CreateAsset(idle, ClipDir + "/Tail_Idle.anim");
+            s.tailIdle = idle;
+            Check("idle: valid once assigned", ((List<string>)c.Call("Validate")).Count == 0);
+            c.Call("AutoAssign", true);
+            Check("idle: not picked as rest pose", s.restTail.name == "Tail_Rest", s.restTail.name);
+            s.useLayerControl = true;
+            c.Call("Build");
+            Check("idle: works with layer control", c.ctrl.layers.Length == 4 && c.ctrl.layers[3].defaultWeight == 1f);
+            s.useLayerControl = false;
+            c.Call("Build");
+            Check("idle: controller built", c.Message.StartsWith("Controller built"), c.Message);
+            Check("idle: user clip not modified", !AnimationUtility.GetAnimationClipSettings(idle).loopTime);
+            int n1 = AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GetAssetPath(c.ctrl)).Length;
+            c.Call("Build");
+            Check("idle: rebuild leaks no sub-assets", AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GetAssetPath(c.ctrl)).Length == n1);
+
+            var root = new GameObject("Idle Avatar");
+            Transform tail = root.transform;
+            foreach (var part in TailPath.Split('/')) { var ch = new GameObject(part).transform; ch.SetParent(tail, false); tail = ch; }
+            tail.localPosition = new Vector3(0.5f, 0.5f, 0.5f);
+            var anim = root.AddComponent<Animator>();
+            anim.runtimeAnimatorController = c.ctrl;
+            anim.Rebind();
+            float Roll() { float z = tail.localEulerAngles.z; return z > 180 ? z - 360 : z; }
+            float posErr = 0f;
+            List<float> Record(int frames)
+            {
+                var l = new List<float>();
+                for (int i = 0; i < frames; i++) { anim.Update(1f / 60f); l.Add(Roll()); posErr = Mathf.Max(posErr, (tail.localPosition - RestPos).magnitude); }
+                return l;
+            }
+            // counts full swings: upward crossings of the middle
+            int Swings(List<float> v) { float mid = (v.Min() + v.Max()) / 2; return Enumerable.Range(1, v.Count - 1).Count(i => v[i - 1] < mid && v[i] >= mid); }
+
+            anim.SetBool("UserEyeTracking", true);
+            Record(120); posErr = 0f;
+            var r = Record(1200); // 20 s = 10 loops
+            Check("idle: full swing at rest", r.Min() < 1f && r.Max() > 19f && r.Max() < 20.5f, $"{r.Min():F2}..{r.Max():F2}");
+            Check("idle: loops at the original speed", Swings(r) == 10, $"{Swings(r)} loops in 20 s (expected 10)");
+            Check("idle: uncovered rest values kept", posErr < 0.002f, posErr.ToString("F4"));
+
+            // partly looking up: idle continues at the same speed with less amplitude
+            bool comb = s.combineEyeLook;
+            void LookUp(float v) { if (comb) anim.SetFloat("GWFTE/Gaze/TY", v); else { anim.SetFloat("EyeLookUpLeft", v); anim.SetFloat("EyeLookUpRight", v); } }
+            LookUp(0.6f);
+            Record(400);
+            var partly = Record(1200);
+            Check("idle: same speed while partly looking", Swings(partly) == 10, $"{Swings(partly)} loops in 20 s");
+            Check("idle: weaker while partly looking", partly.Max() - partly.Min() < 17f && partly.Max() - partly.Min() > 2f, $"{partly.Min():F2}..{partly.Max():F2}");
+
+            // weights above 1: idle gone
+            LookUp(1f); anim.SetFloat("EyeWideLeft", 1f); anim.SetFloat("EyeWideRight", 1f);
+            Record(400);
+            var full = Record(300);
+            // combined: a pose strength below 1 keeps that much of the rest motion (here the idle)
+            float left = comb ? 20f * (1f - Mathf.Min(1f, s.entries.First(e => e.parameter == "Tail/Up").strength)) : 0f;
+            Check("idle: faded out at full gaze", full.Max() - full.Min() < left + 0.5f, $"{full.Min():F2}..{full.Max():F2} (allowed {left:F2})");
+            LookUp(0f); anim.SetFloat("EyeWideLeft", 0f); anim.SetFloat("EyeWideRight", 0f);
+            Record(900);
+            var back = Record(1200);
+            Check("idle: comes back", back.Max() > 19f && Swings(back) == 10, $"{back.Min():F2}..{back.Max():F2}, {Swings(back)} loops");
+            Check("idle: position stays at rest", posErr < 0.002f, posErr.ToString("F4"));
+
+            Object.DestroyImmediate(root);
+            s.useTailIdle = false;
+            c.Call("Build");
+            Check("idle: switched off → same controller as before", Dump() == plain
+                && AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GetAssetPath(c.ctrl)).Length == plainAssets);
+            s.tailIdle = null;
+            AssetDatabase.DeleteAsset(ClipDir + "/Tail_Idle.anim");
         }
 
         // ------------------------------------------------------------------ position cleanup

@@ -253,6 +253,66 @@ MonoBehaviour:
           inputInverted: 00
           combineMode: 0
           customExpression: 
+        - targetMode: 0
+          outputParameterName: GWFTE/Gaze/LX
+          targetBlendSetName: 
+          targetBlendshapeName: 
+          weightBlendSetName: 
+          inputTrackingKeys: 
+          inputTrackingKeyNames: []
+          inputInverted: 
+          combineMode: 4
+          customExpression: EyeLookInLeft-EyeLookOutLeft
+        - targetMode: 0
+          outputParameterName: GWFTE/Gaze/LY
+          targetBlendSetName: 
+          targetBlendshapeName: 
+          weightBlendSetName: 
+          inputTrackingKeys: 
+          inputTrackingKeyNames: []
+          inputInverted: 
+          combineMode: 4
+          customExpression: EyeLookUpLeft-EyeLookDownLeft
+        - targetMode: 0
+          outputParameterName: GWFTE/Gaze/RX
+          targetBlendSetName: 
+          targetBlendshapeName: 
+          weightBlendSetName: 
+          inputTrackingKeys: 
+          inputTrackingKeyNames: []
+          inputInverted: 
+          combineMode: 4
+          customExpression: EyeLookInRight-EyeLookOutRight
+        - targetMode: 0
+          outputParameterName: GWFTE/Gaze/RY
+          targetBlendSetName: 
+          targetBlendshapeName: 
+          weightBlendSetName: 
+          inputTrackingKeys: 
+          inputTrackingKeyNames: []
+          inputInverted: 
+          combineMode: 4
+          customExpression: EyeLookUpRight-EyeLookDownRight
+        - targetMode: 0
+          outputParameterName: GWFTE/Gaze/TX
+          targetBlendSetName: 
+          targetBlendshapeName: 
+          weightBlendSetName: 
+          inputTrackingKeys: 
+          inputTrackingKeyNames: []
+          inputInverted: 
+          combineMode: 4
+          customExpression: (EyeLookOutRight+EyeLookInLeft-EyeLookInRight-EyeLookOutLeft)*0.5
+        - targetMode: 0
+          outputParameterName: GWFTE/Gaze/TY
+          targetBlendSetName: 
+          targetBlendshapeName: 
+          weightBlendSetName: 
+          inputTrackingKeys: 
+          inputTrackingKeyNames: []
+          inputInverted: 
+          combineMode: 4
+          customExpression: (EyeLookUpRight+EyeLookUpLeft-EyeLookDownRight-EyeLookDownLeft)*0.5
         visemeDampenMode: 0
         visemeDampenAmount: 1
         injectSpsDepthParam: 
